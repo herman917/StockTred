@@ -173,7 +173,7 @@ def fetch_yfinance_bundle(force_refresh: bool = False) -> dict[str, pd.DataFrame
     except Exception:
       pass
 
-  tickers = ['^TWII', '0050.TW', '^VIX', 'TWD=X']
+  tickers = ['^TWII', '0050.TW', '^VIX', 'TWD=X', '^TNX', '^IRX', '^SOX']
   raw = yf.download(
     tickers,
     period='2y',
@@ -280,10 +280,31 @@ def fetch_taiwan_institutional(
   except Exception:
     pass
 
+  # Fetch TWSE daily margin purchase balance (億元 NTD) from FinMind
+  margin_balance: dict[str, float] = {}
+  try:
+    url = 'https://api.finmindtrade.com/api/v4/data'
+    params = {
+      'dataset': 'TaiwanStockTotalMarginPurchaseShortSale',
+      'start_date': start_date,
+    }
+    resp = requests.get(url, params=params, timeout=8)
+    payload = resp.json()
+    if payload.get('status') == 200 and payload.get('data'):
+      for row in payload['data']:
+        if row.get('name') == 'MarginPurchaseMoney':
+          d = row.get('date')
+          bal = float(row.get('TodayBalance', 0)) / 1e8
+          if d and bal > 0:
+            margin_balance[d] = bal
+  except Exception:
+    pass
+
   result = {
     'source': source if records else 'proxy',
     'institutional': records,
     'futures_oi': futures_oi,
+    'margin_balance': margin_balance,
   }
 
   if records:
@@ -383,27 +404,43 @@ def build_aligned_dataset(
   df['VIX'] = df['VIX'].bfill().fillna(18.0)
   df['TWD'] = df['TWD'].bfill().fillna(32.0)
 
+  tnx_df = bundle.get('^TNX', pd.DataFrame())
+  df['TNX'] = tnx_df['Close'].reindex(df.index, method='ffill') if not tnx_df.empty else 4.2
+  irx_df = bundle.get('^IRX', pd.DataFrame())
+  df['IRX'] = irx_df['Close'].reindex(df.index, method='ffill') if not irx_df.empty else 4.0
+  sox_df = bundle.get('^SOX', pd.DataFrame())
+  df['SOX'] = sox_df['Close'].reindex(df.index, method='ffill') if not sox_df.empty else 5000.0
+
+  df['TNX'] = df['TNX'].bfill().fillna(4.2)
+  df['IRX'] = df['IRX'].bfill().fillna(4.0)
+  df['Spread_10Y3M'] = df['TNX'] - df['IRX']
+  df['SOX'] = df['SOX'].bfill().fillna(5000.0)
+
   start_date = (df.index.min() - timedelta(days=5)).strftime('%Y-%m-%d')
   chip_data = fetch_taiwan_institutional(start_date, force_refresh=force_refresh)
   ndc_info = get_ndc_business_signal()
 
   inst_map = chip_data.get('institutional', {})
   oi_map = chip_data.get('futures_oi', {})
+  margin_map = chip_data.get('margin_balance', {})
 
   dates_str = df.index.strftime('%Y-%m-%d')
   inst_total = []
   inst_foreign = []
   fut_oi = []
+  margin_bal = []
 
   for d_str in dates_str:
     rec = inst_map.get(d_str)
     inst_total.append(rec['total'] if rec else np.nan)
     inst_foreign.append(rec['foreign'] if rec else np.nan)
     fut_oi.append(oi_map.get(d_str, np.nan))
+    margin_bal.append(margin_map.get(d_str, np.nan))
 
   df['Inst_Total'] = inst_total
   df['Inst_Foreign'] = inst_foreign
   df['Futures_OI'] = fut_oi
+  df['Margin_Bal'] = margin_bal
 
   # Fill missing chip days with flow proxy derived from volume-weighted return & FX change
   ret = df['Close'].pct_change().fillna(0)
@@ -425,6 +462,12 @@ def build_aligned_dataset(
     )
   else:
     df['Futures_OI'] = df['Futures_OI'].ffill().bfill().fillna(0.0)
+
+  if df['Margin_Bal'].notna().sum() < 10:
+    df['Margin_Bal'] = 3000.0 * (1.0 + ret.cumsum() * 0.5)
+  else:
+    df['Margin_Bal'] = df['Margin_Bal'].ffill().bfill().fillna(3000.0)
+  df['Margin_Chg'] = df['Margin_Bal'].diff().fillna(0.0)
 
   meta = {
     'symbol': symbol,

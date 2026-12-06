@@ -11,32 +11,44 @@ FACTOR_META = {
   'trend_60ma': {
     'name': '趨勢濾網 (60MA/斜率)',
     'color': '#38bdf8',
-    'weight': 0.28,
+    'weight': 0.22,
     'desc': '收盤價站上季線(60MA)且季線上揚',
   },
   'macd_hist': {
     'name': '動能轉折 (MACD柱)',
     'color': '#f59e0b',
-    'weight': 0.22,
+    'weight': 0.17,
     'desc': 'DIF-DEA 大於 0 且較前日增強',
   },
   'vix_sentiment': {
     'name': '市場情緒 (^VIX)',
     'color': '#a855f7',
-    'weight': 0.18,
+    'weight': 0.13,
     'desc': 'VIX < 25 或自 30 以上高檔回落',
   },
   'fx_twd': {
     'name': '匯率資金流 (TWD=X)',
     'color': '#ec4899',
-    'weight': 0.17,
+    'weight': 0.13,
     'desc': '新台幣升值代表外資匯入(股匯雙漲)',
   },
   'chip_macro': {
     'name': '籌碼與總經 (法人/OI/景氣)',
     'color': '#14b8a6',
-    'weight': 0.15,
+    'weight': 0.13,
     'desc': '三大法人買賣超、台指期淨OI與景氣燈號',
+  },
+  'us_liquidity': {
+    'name': '美債流動性與費半領先',
+    'color': '#f97316',
+    'weight': 0.12,
+    'desc': '美債10Y斜率、10Y-3M利差與^SOX半導體領先動能',
+  },
+  'margin_contrarian': {
+    'name': '融資槓桿反向情緒',
+    'color': '#eab308',
+    'weight': 0.10,
+    'desc': '大盤融資餘額乖離與價量背離（反向風險預警）',
   },
 }
 
@@ -164,6 +176,37 @@ def compute_factors(df: pd.DataFrame, ndc_score: int = 31) -> pd.DataFrame:
 
   raw_chip = 0.55 * inst_z + 0.30 * oi_z + 0.15 * macro_bias
   out['f_chip_macro'] = _clip(pd.Series(raw_chip, index=out.index))
+
+  # 6. US Liquidity & SOX Leading Momentum (^TNX, 10Y-3M spread, ^SOX)
+  tnx = out['TNX'] if 'TNX' in out.columns else pd.Series(4.2, index=out.index)
+  spread = out['Spread_10Y3M'] if 'Spread_10Y3M' in out.columns else pd.Series(0.0, index=out.index)
+  sox = out['SOX'] if 'SOX' in out.columns else pd.Series(5000.0, index=out.index)
+
+  tnx_chg20 = (tnx - tnx.shift(20)).fillna(0.0)
+  rate_pressure = np.clip(-tnx_chg20 * 1.5, -1.0, 1.0)
+  curve_health = np.clip(spread * 0.5, -0.8, 0.8)
+
+  sox_ma20 = sox.rolling(20, min_periods=5).mean()
+  sox_ma60 = sox.rolling(60, min_periods=15).mean()
+  sox_dev20 = ((sox - sox_ma20) / sox_ma20.replace(0, np.nan)).fillna(0.0)
+  sox_trend = ((sox_ma20 - sox_ma60) / sox_ma60.replace(0, np.nan)).fillna(0.0)
+  sox_mom = np.tanh(sox_dev20 * 8.0 + sox_trend * 10.0)
+
+  raw_us_liq = 0.55 * sox_mom + 0.30 * rate_pressure + 0.15 * curve_health
+  out['f_us_liquidity'] = _clip(pd.Series(raw_us_liq, index=out.index))
+
+  # 7. Margin Contrarian Sentiment (大盤融資餘額乖離與價量背離)
+  m_bal = out['Margin_Bal'] if 'Margin_Bal' in out.columns else pd.Series(3000.0, index=out.index)
+  m_ma20 = m_bal.rolling(20, min_periods=5).mean()
+  m_chg5 = m_bal.pct_change(5).fillna(0.0)
+  m_dev20 = ((m_bal - m_ma20) / m_ma20.replace(0, np.nan)).fillna(0.0)
+  px_chg5 = close.pct_change(5).fillna(0.0)
+
+  # Price rising while margin shrinking = healthy; price dropping while margin surging = trapped retail
+  divergence = np.tanh((px_chg5 - m_chg5) * 12.0)
+  overheat = -np.clip((m_dev20 - 0.025) * 10.0, -0.65, 0.85)
+  raw_margin = 0.60 * divergence + 0.40 * overheat
+  out['f_margin_contrarian'] = _clip(pd.Series(raw_margin, index=out.index))
 
   return out
 

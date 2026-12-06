@@ -42,6 +42,11 @@ def export_symbol(symbol: str, filename: str) -> None:
         'twd': round(float(row['TWD']), 3),
         'inst_total': round(float(row['Inst_Total']), 2),
         'futures_oi': round(float(row['Futures_OI']), 0),
+        'tnx': round(float(row['TNX']), 3),
+        'spread_10y3m': round(float(row['Spread_10Y3M']), 3),
+        'sox': round(float(row['SOX']), 2),
+        'margin_bal': round(float(row['Margin_Bal']), 1),
+        'margin_chg': round(float(row['Margin_Chg']), 1),
         'factors': {
           f: round(float(row[f'f_{f}']), 4) for f in FACTOR_META
         },

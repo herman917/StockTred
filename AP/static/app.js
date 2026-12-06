@@ -1,7 +1,15 @@
 const state = {
   symbol: '^TWII',
   days: 126,
-  activeFactors: ['trend_60ma', 'macd_hist', 'vix_sentiment', 'fx_twd', 'chip_macro'],
+  activeFactors: [
+    'trend_60ma',
+    'macd_hist',
+    'vix_sentiment',
+    'fx_twd',
+    'chip_macro',
+    'us_liquidity',
+    'margin_contrarian',
+  ],
   zoomStart: 0,
   zoomEnd: 100,
   data: null,
@@ -225,6 +233,11 @@ function computeStaticAnalysis(rawPayload, displayDays, activeFactors) {
       twd: last.twd,
       inst_total: last.inst_total,
       futures_oi: last.futures_oi,
+      tnx: last.tnx,
+      spread_10y3m: last.spread_10y3m,
+      sox: last.sox,
+      margin_bal: last.margin_bal,
+      margin_chg: last.margin_chg,
       forecast_20d_mid: f20.price_mid,
       forecast_20d_chg_pct: f20ChgPct,
       forecast_20d_regime: f20.regime,
@@ -338,6 +351,24 @@ function renderSummary(d) {
   const oiSign = s.futures_oi >= 0 ? '+' : ''
   document.getElementById('m-oi').textContent = `${oiSign}${Math.round(s.futures_oi).toLocaleString()} 口`
   document.getElementById('m-oi').className = s.futures_oi >= 0 ? 'pos' : 'neg'
+
+  if (typeof s.tnx === 'number' && typeof s.spread_10y3m === 'number') {
+    const spSign = s.spread_10y3m >= 0 ? '+' : ''
+    const ratesEl = document.getElementById('m-rates')
+    ratesEl.textContent = `${s.tnx.toFixed(2)}% / ${spSign}${s.spread_10y3m.toFixed(2)}%`
+    ratesEl.className = s.spread_10y3m >= 0 ? 'pos' : 'neg'
+  }
+
+  if (typeof s.sox === 'number') {
+    document.getElementById('m-sox').textContent = s.sox.toLocaleString('zh-TW', { maximumFractionDigits: 2 })
+  }
+
+  if (typeof s.margin_bal === 'number' && typeof s.margin_chg === 'number') {
+    const mSign = s.margin_chg >= 0 ? '+' : ''
+    const marginEl = document.getElementById('m-margin')
+    marginEl.textContent = `${s.margin_bal.toFixed(1)} 億 (${mSign}${s.margin_chg.toFixed(1)})`
+    marginEl.className = s.margin_chg <= 0 ? 'pos' : 'neg'
+  }
 
   const ndc = d.meta.ndc
   document.getElementById('m-ndc').textContent = `${ndc.light} (${ndc.score}分) - ${ndc.status}`

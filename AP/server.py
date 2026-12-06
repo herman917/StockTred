@@ -64,6 +64,11 @@ def analyze_market(
         'macd_osc': round(float(row['MACD_OSC']), 2),
         'inst_total': round(float(row['Inst_Total']), 2),
         'futures_oi': round(float(row['Futures_OI']), 0),
+        'tnx': round(float(row['TNX']), 3),
+        'spread_10y3m': round(float(row['Spread_10Y3M']), 3),
+        'sox': round(float(row['SOX']), 2),
+        'margin_bal': round(float(row['Margin_Bal']), 1),
+        'margin_chg': round(float(row['Margin_Chg']), 1),
         'factors': {
           f: round(float(row[f'f_{f}']), 4) for f in FACTOR_META
         },
@@ -100,6 +105,11 @@ def analyze_market(
       'twd': latest['twd'],
       'inst_total': latest['inst_total'],
       'futures_oi': latest['futures_oi'],
+      'tnx': latest['tnx'],
+      'spread_10y3m': latest['spread_10y3m'],
+      'sox': latest['sox'],
+      'margin_bal': latest['margin_bal'],
+      'margin_chg': latest['margin_chg'],
       'forecast_20d_mid': f20_end['price_mid'],
       'forecast_20d_chg_pct': f20_chg_pct,
       'forecast_20d_regime': f20_end['regime'],
