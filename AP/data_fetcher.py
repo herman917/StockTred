@@ -54,12 +54,19 @@ def _parse_num(val: Any) -> float | None:
     return None
 
 
+TWSE_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'Accept': 'application/json, text/plain, */*',
+}
+
+
 def _fetch_twse_taiex_recent() -> pd.DataFrame:
   """Fetch current month daily TAIEX OHLCV from TWSE official APIs."""
   vol_map: dict[pd.Timestamp, float] = {}
   try:
     r_vol = requests.get(
       'https://openapi.twse.com.tw/v1/exchangeReport/FMTQIK',
+      headers=TWSE_HEADERS,
       timeout=6,
     )
     if r_vol.status_code == 200:
@@ -75,6 +82,7 @@ def _fetch_twse_taiex_recent() -> pd.DataFrame:
   try:
     r = requests.get(
       'https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?response=json',
+      headers=TWSE_HEADERS,
       timeout=8,
     )
     payload = r.json()
@@ -109,6 +117,7 @@ def _fetch_twse_stock_recent(stock_no: str = '0050') -> pd.DataFrame:
   try:
     r = requests.get(
       f'https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?stockNo={stock_no}&response=json',
+      headers=TWSE_HEADERS,
       timeout=8,
     )
     payload = r.json()

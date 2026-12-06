@@ -4,8 +4,9 @@ on:
   push:
     branches: ['main']
   schedule:
-    # Auto-update every weekday at 15:10 TST (07:10 UTC) after TWSE market close
+    # Auto-update every weekday at 15:10 TST (07:10 UTC) and fallback 18:30 TST (10:30 UTC)
     - cron: '10 7 * * 1-5'
+    - cron: '30 10 * * 1-5'
   workflow_dispatch:
 
 permissions:
